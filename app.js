@@ -345,7 +345,7 @@ function foodHome() {
   return `
     ${searchRow()}
     ${budgetStrip()}
-    <div class="small muted semi" style="padding:0 16px 10px">${RESTAURANTS.length} restaurants deliver to ${S.loc.name} · within ${FOOD_RADIUS_KM} km · nearest ${RESTAURANTS.length ? RESTAURANTS[0].km : 0} km</div>
+    <button onclick="locSheet()" style="display:flex;align-items:center;gap:6px;margin:12px 16px 4px;font-size:12.5px;font-weight:600;color:var(--muted,#686b78);text-align:left">${I.pin(14)}<span>${RESTAURANTS.length} restaurants within ${FOOD_RADIUS_KM} km of ${S.loc.name}</span></button>
     <div class="banner" onclick="go('chat',{q:'Dinner under ₹${budgetCap()}'})">
       <div class="b-left"><div class="b-k">STUDENT REWARDS</div><div class="b-h">Meals under<br><em>₹${budgetCap()}</em> near you</div><span class="b-cta">ORDER NOW</span></div>
       <img src="${IMG('thali')}" alt="">
@@ -723,7 +723,6 @@ SCREENS.bbIntro = {
       <div class="intro-art"><img class="ia-plate" src="${IMG('thali')}" alt="">
         <div style="font-size:13px;font-weight:700;letter-spacing:1px;opacity:.9">NEW</div>
         <div style="font-size:30px;font-weight:800;line-height:1.05;margin-top:6px;letter-spacing:-.6px">Budget<br>Buddy</div>
-        <div class="ia-card">${ring(.62, 46, 6, 'var(--green)', '#E9F7F1')}<div><div class="xs muted semi">TODAY</div><div class="bold" style="font-size:18px">₹95 left</div><div class="xs muted">₹1,140 for 12 days</div></div></div>
       </div>
       <h2 style="font-size:24px;font-weight:800;margin:0;letter-spacing:-.4px">Eat well all month, on your budget</h2>
       <p class="muted" style="margin:8px 0 22px;line-height:1.4">Set your monthly food budget once. We'll show what you can spend each day and find the best meals for it.</p>
@@ -747,7 +746,12 @@ SCREENS.bbSetup = {
         <div class="amount-display" id="amt">${rupee(OB.monthly)}<small> /month</small></div>
         <div class="per-day" id="perday">About ${rupee(OB.monthly / 30)} a day</div>
         <input type="range" id="rng" min="1000" max="30000" step="500" value="${OB.monthly}">
-        <div class="presets">${[2000, 3000, 5000, 10000].map(v => `<button class="${OB.monthly === v ? 'on' : ''}" onclick="OB.monthly=${v};rerender()">${rupee(v)}</button>`).join('')}</div>`;
+        <div class="presets">${[2000, 3000, 5000, 10000].map(v => `<button class="${OB.monthly === v ? 'on' : ''}" onclick="OB.monthly=${v};rerender()">${rupee(v)}</button>`).join('')}</div>
+        <div style="margin-top:18px;display:flex;align-items:center;gap:10px;border:1.5px solid var(--line,#e4e4e4);border-radius:12px;padding:0 14px;height:52px">
+          <span class="bold" style="font-size:18px">₹</span>
+          <input id="amtIn" type="number" inputmode="numeric" min="500" max="100000" step="100" placeholder="Or type your own amount" value="${[2000, 3000, 5000, 10000].includes(OB.monthly) ? '' : OB.monthly}" style="flex:1;border:0;outline:0;font:inherit;font-size:16px;background:transparent"
+            onchange="setMonthly(this.value)" onkeydown="if(event.key==='Enter'){setMonthly(this.value)}"></div>
+        <div class="xs muted" style="margin-top:8px">Anything from ₹500 to ₹1,00,000 a month</div>`;
     } else if (step === 2) {
       body = `<h2>When does your money come in?</h2><p class="lead">We plan your month from this date.</p>
         <div class="opt-grid">${[['1st', 'Start of month'], ['5th', 'First week'], ['15th', 'Mid month'], ['Varies', 'No fixed date']].map(([v, s]) => `<button class="opt ${OB.payday === v ? 'on' : ''}" onclick="OB.payday='${v}';rerender()">${v}<small>${s}</small></button>`).join('')}</div>
@@ -769,6 +773,12 @@ SCREENS.bbSetup = {
     r.addEventListener('input', () => { OB.monthly = +r.value; paint(); el.querySelector('#amt').innerHTML = rupee(OB.monthly) + '<small> /month</small>'; el.querySelector('#perday').textContent = `About ${rupee(OB.monthly / 30)} a day`; el.querySelectorAll('.presets button').forEach(b => b.classList.toggle('on', b.textContent === rupee(OB.monthly))); });
   }
 };
+// Typed amount: keep it between ₹500 and ₹1,00,000 and round to the nearest ₹100.
+function setMonthly(v) {
+  const n = Math.round((+v || OB.monthly) / 100) * 100;
+  OB.monthly = Math.min(100000, Math.max(500, n));
+  rerender();
+}
 // Make the slider work when re-rendered with the stepper. (Inline handlers call these.)
 function finishSetup() {
   Object.assign(S.budget, { setup: true, monthly: OB.monthly, payday: OB.payday, mess: OB.mess, meals: OB.meals.slice(), consent: OB.consent });
@@ -877,8 +887,8 @@ function saveSpend() {
   toast(`${rupee(amt)} added · ${todayLeft() >= 0 ? rupee(todayLeft()) + ' left for today' : rupee(-todayLeft()) + ' over today'}`);
 }
 // Craving groups and the label shown on the chips.
-const CRAVINGS = [['biryani', 'Biryani'], ['north', 'A North Indian meal'], ['chinese', 'Noodles or fried rice'], ['momo', 'Momos'], ['roll', 'A roll'],
-  ['burger', 'A burger'], ['pizza', 'Pizza'], ['south', 'Dosa'], ['snack', 'Chaat or a snack'], ['dessert', 'Something sweet'], ['cafe', 'Coffee']];
+const CRAVINGS = [['biryani', 'Biryani'], ['north', 'Thali'], ['chinese', 'Noodles'], ['momo', 'Momos'], ['roll', 'Rolls'],
+  ['burger', 'Burgers'], ['pizza', 'Pizza'], ['south', 'Dosa'], ['snack', 'Chaat'], ['dessert', 'Dessert'], ['cafe', 'Coffee']];
 // What you can afford today decides what the app suggests. Each craving appears only
 // if at least one dish in it fits, and the list rotates a little each time you open it.
 function affordable(cap) {
@@ -959,7 +969,7 @@ function comboOptions(cap) {
       const pay = bill(sel.map(d => ({ price: d.price, qty: 1 })), r.km).toPay;
       if (pay > cap) continue;   // the score below already prefers combos close to the budget
       const mains = sel.filter(isMain), dupes = mains.length - new Set(mains.map(d => d.t)).size;
-      const score = sel.reduce((a, d) => a + d.rating, 0) / sel.length * 30 - (cap - pay) * 0.6 - (cap < 650 ? dupes * 30 : 0);
+      const score = sel.reduce((a, d) => a + d.rating, 0) / sel.length * 30 - (cap - pay) * 0.6 - (cap < 1000 ? dupes * 30 : 0) - r.mins * 0.4;
       out.push({ r, sel, pay, score });
     }
   });
@@ -970,8 +980,8 @@ function comboCard(c) {
   return `<div class="pick"><img src="${IMG(c.sel[0].img)}" alt="" onclick="go('rest',{id:'${c.r.id}'})"><div style="flex:1;min-width:0">
     <div class="pn">${c.sel.map(d => d.name.replace(/ \(.*\)/, '')).join(' + ')}</div>
     <div class="pr">${c.r.name} · ★ ${c.r.rating} · ${c.r.eta}</div>
-    <div class="pp"><b>${rupee(c.pay)}</b><span class="xs muted">${c.sel.length} items, coupon and fees included</span></div>
-    <div class="pa">${budgetTag(c.pay)}<button class="add-btn" style="padding:6px 16px" onclick="'${ids}'.split(',').forEach(id=>addToCart(id,true));this.textContent='ADDED';this.classList.add('done');rerenderCartBarInChat()">ADD ALL</button></div></div></div>`;
+    <div class="pp"><b>${rupee(c.pay)}</b><span class="xs muted">${c.sel.length} items · all fees in</span></div>
+    <div class="pa" style="flex-wrap:wrap;gap:8px">${budgetTag(c.pay)}<button class="add-btn" style="padding:6px 14px;white-space:nowrap" onclick="'${ids}'.split(',').forEach(id=>addToCart(id,true));this.textContent='ADDED';this.classList.add('done');rerenderCartBarInChat()">ADD ALL</button></div></div></div>`;
 }
 // Splits the day's money over breakfast, lunch and dinner. What a meal leaves unspent rolls over.
 function dayPlan(cap) {
@@ -980,7 +990,7 @@ function dayPlan(cap) {
   const n = S.askN || 0, usedRest = {}, usedDish = {};
   let remaining = cap, total = 0, html = `<div class="msg bot">Here is a day under <b>${rupee(cap)}</b>. Whatever a meal does not use rolls over to the next one.</div>`;
   slots.forEach(([name, share, tags]) => {
-    const budget = Math.floor(remaining * share), sc = x => x.d.rating * 40 - Math.abs(budget - x.pay) * 0.45;
+    const budget = Math.floor(remaining * share), sc = x => x.d.rating * 40 - Math.abs(budget - x.pay) * 0.45 - x.d.rest.mins * 0.4;
     let c = ALL_DISHES.filter(d => tags.includes(d.t) && (!S.vegOnly || d.veg) && !usedDish[d.id]).map(d => ({ d, pay: quote(d) })).filter(x => x.pay <= budget).sort((a, b) => sc(b) - sc(a));
     c = c.filter(x => !usedRest[x.d.rest.id]).concat(c.filter(x => usedRest[x.d.rest.id]));
     const x = c.length ? c[n % Math.min(c.length, 4)] : null;
@@ -1039,7 +1049,7 @@ function answer(text) {
   // From ₹150 up, prefer dishes that use at least 45% of the budget so ₹300 does not show a ₹70 snack.
   if (cap >= 150) { const sub = fits.filter(x => x.pay >= cap * 0.45); if (sub.length >= 3) fits = sub; }
   const askIdx = S.askN || 0;
-  const tl = todayLeft(), score = x => x.d.rating * 40 - Math.abs(cap - x.pay) * 0.45 + (S.budget.setup && x.pay <= tl ? 100 : 0);
+  const tl = todayLeft(), score = x => x.d.rating * 40 - Math.abs(cap - x.pay) * 0.45 - x.d.rest.mins * 0.4 + (S.budget.setup && x.pay <= tl ? 100 : 0);
   fits.sort((a, b) => score(b) - score(a));
   // Spread the picks: best dish of each craving group first, one per restaurant,
   // and shift the starting point every ask so repeat questions show new options.
@@ -1123,7 +1133,7 @@ function groupSheet() {
    ============================================================ */
 SCREENS.monthEnd = {
   html() {
-    const under = ALL_DISHES.filter(d => quote(d) <= 100).sort((a, b) => quote(a) - quote(b));
+    const under = ALL_DISHES.filter(d => quote(d) <= 100 && !['side', 'cafe', 'dessert', 'snack'].includes(d.t)).sort((a, b) => quote(a) - quote(b));
     const kit = INSTAMART.slice(0, 3), kitTotal = kit.reduce((s, p) => s + p.price, 0);
     return `<div class="topbar shadow"><button class="back" onclick="back()">${I.back()}</button><h1>Month-end mode</h1></div>
     <div class="scroll">

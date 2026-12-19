@@ -370,7 +370,7 @@ input[type=range]{width:100%;margin:22px 0 8px;accent-color:var(--orange);height
 .cta{width:100%;height:54px;border-radius:14px;background:var(--orange);color:#fff;font-weight:800;font-size:17px}
 .cta:disabled{opacity:.4}
 .cta.ghost{background:#fff;color:var(--orange);border:1.5px solid var(--orange)}
-.intro-art{height:250px;border-radius:24px;margin:6px 0 22px;background:linear-gradient(140deg,#FF5200,#FF8A47);position:relative;overflow:hidden;color:#fff;padding:20px}
+.intro-art{height:190px;border-radius:24px;margin:6px 0 22px;background:linear-gradient(140deg,#FF5200,#FF8A47);position:relative;overflow:hidden;color:#fff;padding:20px}
 .intro-art .ia-card{position:absolute;left:20px;right:20px;bottom:20px;background:#fff;color:var(--ink);border-radius:16px;padding:14px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 24px rgba(0,0,0,.18)}
 .intro-art .ia-plate{position:absolute;right:-40px;top:-40px;width:190px;height:190px;border-radius:50%;object-fit:cover;opacity:.9}
 .feat{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}
