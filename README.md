@@ -11,7 +11,7 @@ Budget Buddy is a feature inside the Swiggy app. It helps students make their mo
 - **Streaks and Student Rewards points** for staying on budget.
 - **Meal-time notification, menu filter for "fits my budget", and logging cash spends.**
 
-> This is a demo, not the real Swiggy app. Restaurants are real places listed on Swiggy near IMT Ghaziabad, but menus, prices, ratings and offers are illustrative, not live. Food photos are free stock photos (Unsplash). No Swiggy logo or artwork is used. All data stays in the browser, and nothing is sent anywhere.
+> This is a demo, not the real Swiggy app. Restaurants are real places listed near IMT Ghaziabad and Raj Nagar, but menus, prices, ratings and offers are illustrative, not live. Food photos are free stock photos (Unsplash). No Swiggy logo or artwork is used. All data stays in the browser, and nothing is sent anywhere.
 
 ---
 
@@ -36,6 +36,16 @@ On a laptop it shows inside a phone frame. On a phone, or a narrow window, it fi
 The font (Outfit) loads from Google Fonts. Without internet the app still works, just in a fallback font.
 
 ---
+
+## Delivery radius and location
+
+The delivery address is IMT Ghaziabad. Tap the address at the top to switch to Kavi Nagar, Raj Nagar Extension, Adhyatmik Nagar or Vasundhara and watch the restaurant list change.
+
+- **Radius:** a restaurant shows only if it is within **7 km by road** of the address. Swiggy publishes no single limit; reports put food delivery at about 7 km (up to 10 km for some users) and 10-minute Bolt orders within 2 km.
+- **Distance:** straight-line distance between the address and the restaurant's area centre, multiplied by 1.3 for roads. Campus coordinates are from Wikipedia and area centres from OpenStreetMap, so distances are approximate.
+- **Time:** kitchen prep time plus about 3.5 minutes per km plus 5 minutes to hand over.
+- **Price:** a distance charge of ₹8 per km applies beyond 4 km, so the same ₹99 dish costs more from a far outlet. Budget Buddy uses this in every recommendation.
+- **Restaurants:** 35 in the catalogue, 34 deliver to IMT Ghaziabad. Each carries a `src` tag in `data.js`: `swiggy` (seen on a Swiggy listing page), `listing` (seen on Zomato, magicpin or Tripadvisor) or `chain` (assumed). Check the live app for what is really open.
 
 ## Demo flow (about 2 minutes)
 

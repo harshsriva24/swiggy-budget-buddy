@@ -55,6 +55,7 @@ const S = {
   menuF: {},
   im: {},
   nudged: false,
+  loc: null,
 };
 
 // ---------- budget maths ----------
@@ -75,23 +76,69 @@ function weekSpend() {
 
 // ---------- pricing ----------
 const COUPON = { code: 'CAMPUS20', title: '20% OFF upto ₹40', sub: 'Student Rewards · on orders above ₹99' };
-function bill(lines) {
+function bill(lines, km = 0) {
   const itemTotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
   const discount = itemTotal >= 99 ? Math.min(40, Math.round(itemTotal * 0.2)) : 0;
   const deliveryBase = 25, delivery = itemTotal >= 99 ? 0 : deliveryBase;
   const platform = 10;
   const gst = Math.round((itemTotal - discount) * 0.05);
-  const toPay = itemTotal - discount + delivery + platform + gst;
-  return { itemTotal, discount, delivery, deliveryBase, platform, gst, toPay, saved: discount + (deliveryBase - delivery) };
+  // Swiggy adds a distance charge for far outlets. Nothing under 4 km, then ₹8 per extra km.
+  const distance = km > 4 ? Math.round((km - 4) * 8) : 0;
+  const toPay = itemTotal - discount + delivery + distance + platform + gst;
+  return { itemTotal, discount, delivery, deliveryBase, distance, platform, gst, toPay, saved: discount + (deliveryBase - delivery) };
 }
-const quote = dish => bill([{ price: dish.price, qty: 1 }]).toPay;
+const quote = dish => bill([{ price: dish.price, qty: 1 }], dish.rest && dish.rest.km).toPay;
 
 // ---------- catalogue helpers ----------
-const ALL_DISHES = [];
-RESTAURANTS.forEach(r => r.menu.forEach(c => c.items.forEach(d => ALL_DISHES.push({ ...d, rest: r }))));
+const RESTAURANTS = [], ALL_DISHES = [];
+// Swiggy publishes no single food-delivery limit. Reports put it around 7 km (up to 10 km
+// for some users), and 10-minute Bolt orders within 2 km. We use 7 km and 1.3x for roads.
+const FOOD_RADIUS_KM = 7, ROAD_FACTOR = 1.3;
+const LOCATIONS = [
+  { name:'IMT Ghaziabad', label:'Hostel Block C', addr:'Room 214, Boys Hostel, IMT Ghaziabad, Raj Nagar', at:PLACES['IMT Ghaziabad'] },
+  { name:'Kavi Nagar', label:'Kavi Nagar', addr:'Kavi Nagar, Ghaziabad', at:PLACES['Kavi Nagar'] },
+  { name:'Raj Nagar Extension', label:'Raj Nagar Extension', addr:'Raj Nagar Extension, Ghaziabad', at:PLACES['Raj Nagar Extension'] },
+  { name:'Adhyatmik Nagar', label:'Adhyatmik Nagar', addr:'Adhyatmik Nagar, Ghaziabad', at:PLACES['Adhyatmik Nagar'] },
+  { name:'Vasundhara', label:'Vasundhara', addr:'Vasundhara, Ghaziabad', at:PLACES['Vasundhara'] }
+];
+const locLabel = () => S.loc.label;
+function haversineKm(a, b) {
+  const R = 6371, rad = x => x * Math.PI / 180, dLat = rad(b[0] - a[0]), dLon = rad(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+// Every outlet sits near its area centre; a small fixed offset keeps outlets in one area from being identical.
+function outletPoint(r) {
+  if (!r.at) { const base = PLACES[r.area] || PLACES['IMT Ghaziabad'], h = hashStr(r.id); r.at = [base[0] + ((h % 9) - 4) * 0.0009, base[1] + (((h >> 3) % 9) - 4) * 0.0009]; }
+  return r.at;
+}
+function roadKm(loc, r) { return +(haversineKm(loc.at, outletPoint(r)) * ROAD_FACTOR).toFixed(1); }
+function countDelivering(loc) { return CATALOG.filter(r => roadKm(loc, r) <= FOOD_RADIUS_KM).length; }
+function applyLocation(loc) {
+  S.loc = loc;
+  CATALOG.forEach(r => {
+    r.km = roadKm(loc, r);
+    // time = kitchen prep + about 3.5 min per km + 5 min to hand over
+    const total = (r.prep || 20) + r.km * 3.5 + 5, lo = Math.round(total / 5) * 5;
+    r.mins = Math.round(total); r.eta = `${lo}-${lo + 5} mins`;
+  });
+  RESTAURANTS.length = 0;
+  CATALOG.filter(r => r.km <= FOOD_RADIUS_KM).sort((a, b) => a.km - b.km).forEach(r => RESTAURANTS.push(r));
+  ALL_DISHES.length = 0;
+  RESTAURANTS.forEach(r => r.menu.forEach(c => c.items.forEach(d => ALL_DISHES.push({ ...d, rest: r }))));
+  S.cart = { rest: null, items: {} }; S.chat = [];
+}
+function locSheet() {
+  openSheet(`<h3>Select delivery address</h3><div class="muted small" style="margin-bottom:6px">Restaurants within ${FOOD_RADIUS_KM} km by road deliver to you</div>
+    ${LOCATIONS.map((l, i) => `<button class="acc-row" style="width:100%;text-align:left;padding:14px 0" onclick="setLoc(${i})">
+      <span class="ai">${I.pin(18)}</span><div style="flex:1"><div class="at">${l.name}${S.loc === l ? ' · selected' : ''}</div><div class="as">${l.addr}</div></div>
+      <span class="small bold" style="color:var(--orange);white-space:nowrap">${countDelivering(l)} places</span></button>`).join('')}`);
+}
+function setLoc(i) { applyLocation(LOCATIONS[i]); closeSheet(); S.nudged = true; tab('home'); toast(`Showing ${RESTAURANTS.length} restaurants near ${LOCATIONS[i].name}`); }
 const dishById = id => ALL_DISHES.find(d => d.id === id);
 const restById = id => RESTAURANTS.find(r => r.id === id);
 const SWAPS = { d2: 'd1', d3: 'd1', d4: 'd5', d9: 'd10', d16: 'd13', d11: 'd12', d17: 'd19', d21: 'd18', d31: 'd30', d36: 'd35', d37: 'd34', d43: 'd42', d48: 'd49', d54: 'd53', d60: 'd59', d64: 'd65', d55: 'd53' };
+Object.assign(SWAPS, GEN_SWAPS);
 function minDishPrice(r) { return Math.min(...r.menu.flatMap(c => c.items.map(i => i.price))); }
 
 // ---------- cart ----------
@@ -193,7 +240,7 @@ function bottomNav() {
 }
 function cartBar() {
   const n = cartCount(); if (!n) return '';
-  const r = restById(S.cart.rest), b = bill(cartLines());
+  const r = restById(S.cart.rest), b = bill(cartLines(), r && r.km);
   return `<div class="cart-bar" onclick="go('cart')">
     <div><div>${n} item${n > 1 ? 's' : ''} added</div><div class="cb-sub">${r.name}</div></div>
     <div class="row gap6">View Cart ${I.right(18)}</div></div>`;
@@ -210,8 +257,8 @@ SCREENS.home = {
       <div class="home-head">
         <div class="loc">
           <div>
-            <div class="loc-name">${I.pin(20)} Hostel Block C ${I.down(16)}</div>
-            <div class="loc-addr">Room 214, Boys Hostel, Campus Road</div>
+            <div class="loc-name" onclick="locSheet()" style="cursor:pointer">${I.pin(20)} ${locLabel()} ${I.down(16)}</div>
+            <div class="loc-addr">${S.loc.addr}</div>
           </div>
           <div class="head-actions">
             ${S.budget.setup ? `<button class="wallet-chip" onclick="tab('budget')">${ring(Math.max(0, todayLeft()) / Math.max(1, dailyAllowance()), 22, 3, '#fff', 'rgba(255,255,255,.35)')} ${rupee(Math.max(0, todayLeft()))}</button>` : ''}
@@ -245,7 +292,7 @@ function maybeNudge() {
     el.className = 'notif';
     el.innerHTML = `<div class="nf-app"><span class="nf-ico">S</span>SWIGGY<span class="nf-time">now</span></div>
       <div class="nf-t">Dinner time 🍛 ${rupee(left)} left for today</div>
-      <div class="nf-b">${n} meals near Hostel Block C fit your budget. Coupons already applied.</div>`;
+      <div class="nf-b">${n} meals near ${locLabel()} fit your budget. Coupons already applied.</div>`;
     el.onclick = () => { el.remove(); go('chat', { q: ask }); };
     device.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
@@ -284,9 +331,11 @@ function budgetStrip() {
 
 function foodHome() {
   const chips = [['f', 'Filter', true], ['sort', 'Sort By', true], ['budget', 'Under ₹150'], ['fast', 'Fast Delivery'], ['r4', 'Ratings 4.0+'], ['veg', 'Pure Veg'], ['offers', 'Offers']];
-  let list = RESTAURANTS.slice();
+  // Default order: better rated first, nearer outlets get a small boost.
+  const relevance = r => r.rating - r.km * 0.08;
+  let list = RESTAURANTS.slice().sort((a, b) => relevance(b) - relevance(a));
   if (S.chips.budget) list = list.filter(r => minDishPrice(r) <= 150);
-  if (S.chips.fast) list = list.filter(r => parseInt(r.eta) <= 20);
+  if (S.chips.fast) list = list.filter(r => r.mins <= 25);
   if (S.chips.r4) list = list.filter(r => r.rating >= 4.0);
   if (S.chips.veg || S.vegOnly) list = list.filter(r => r.menu.some(c => c.items.every(i => i.veg)));
   if (S.sort === 'Rating') list.sort((a, b) => b.rating - a.rating);
@@ -296,6 +345,7 @@ function foodHome() {
   return `
     ${searchRow()}
     ${budgetStrip()}
+    <div class="small muted semi" style="padding:0 16px 10px">${RESTAURANTS.length} restaurants deliver to ${S.loc.name} · within ${FOOD_RADIUS_KM} km · nearest ${RESTAURANTS.length ? RESTAURANTS[0].km : 0} km</div>
     <div class="banner" onclick="go('chat',{q:'Dinner under ₹120'})">
       <div class="b-left"><div class="b-k">STUDENT REWARDS</div><div class="b-h">Meals under<br><em>₹120</em> near you</div><span class="b-cta">ORDER NOW</span></div>
       <img src="${IMG('thali')}" alt="">
@@ -304,7 +354,7 @@ function foodHome() {
     <div class="section-title">What's on your mind?</div>
     <div class="wom">${WOM.map(([n, img]) => `<button class="wom-item" onclick="go('search',{q:'${n}'})"><img src="${IMG(img)}" alt="">${n}</button>`).join('')}</div>
     <div class="section-title">Top restaurant chains near you</div>
-    <div class="hscroll" style="margin-bottom:8px">${RESTAURANTS.slice(0, 6).map(r => `
+    <div class="hscroll" style="margin-bottom:8px">${RESTAURANTS.slice().sort((a, b) => relevance(b) - relevance(a)).slice(0, 6).map(r => `
       <button style="flex:none;width:150px;text-align:left" onclick="go('rest',{id:'${r.id}'})">
         <div class="rimg" style="width:150px;height:110px"><img src="${IMG(r.img)}" alt=""><div class="offer">${r.offer} <small>${r.offerSub}</small></div></div>
         <div class="rname" style="font-size:15px;margin-top:8px">${r.name}</div>
@@ -375,7 +425,7 @@ function imBar() {
 }
 function imSheet() {
   const b = imBill(), left = todayLeft(), after = left - b.toPay;
-  openSheet(`<h3>Instamart cart</h3><div class="muted small">Delivering to Hostel Block C in 9 mins</div>
+  openSheet(`<h3>Instamart cart</h3><div class="muted small">Delivering to ${locLabel()} in 9 mins</div>
     <div style="margin-top:12px">${b.lines.map(l => `<div class="ci" style="padding:10px 0"><img src="${IMG(l.img)}" style="width:40px;height:40px;border-radius:8px;object-fit:cover" alt=""><div class="cn">${l.name}<small>${l.qty} x ${rupee(l.price)}</small></div><div class="cpr">${rupee(l.price * l.qty)}</div></div>`).join('')}</div>
     <div class="bill-row"><span>Item Total</span><span>${rupee(b.total)}</span></div>
     <div class="bill-row"><span>Delivery Fee</span><span>${b.delivery ? rupee(b.delivery) : '<span class="strike">₹25</span> <b class="green">FREE</b>'}</span></div>
@@ -443,7 +493,7 @@ SCREENS.rest = {
         <div class="rh-meta">${STAR}${r.rating} (${(r.rating * 830 | 0)}+ ratings) <span class="dot"></span> ${rupee(r.cft)} for two</div>
         <div class="rh-cuis">${r.cuisines.split(',').slice(0, 2).join(', ')}</div>
         <div class="rh-tl"><div class="line"><i></i><b></b><i></i></div>
-          <div><div><b>Outlet</b> <span class="muted">${r.area}</span></div><div style="margin-top:10px"><b>${r.eta}</b> <span class="muted">· Delivery to Hostel Block C</span></div></div></div>
+          <div><div><b>Outlet</b> <span class="muted">${r.area}</span></div><div style="margin-top:10px"><b>${r.eta}</b> <span class="muted">· Delivery to ${locLabel()}</span></div></div></div>
         ${S.budget.setup ? `<div class="row gap8" style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)"><span class="bi-badge" style="width:24px;height:24px;border-radius:7px">${I.wallet(14)}</span><span class="small semi">${rupee(Math.max(0, todayLeft()))} left in today's budget</span></div>` : ''}
       </div>
       <div class="offers-row">
@@ -509,9 +559,9 @@ SCREENS.cart = {
   html() {
     const lines = cartLines();
     if (!lines.length) return `<div class="topbar shadow"><button class="back" onclick="back()">${I.back()}</button><h1>Cart</h1></div><div class="empty"><div style="font-size:18px;font-weight:700;color:var(--ink)">Your cart is empty</div><div style="margin-top:6px">Add something from a restaurant to start</div><button class="cta" style="margin-top:18px" onclick="tab('home')">Browse restaurants</button></div>`;
-    const r = restById(S.cart.rest), b = bill(lines);
+    const r = restById(S.cart.rest), b = bill(lines, r.km);
     return `<div class="cart-top"><button class="back" onclick="back()" style="margin-left:-6px">${I.back()}</button>
-      <div style="flex:1"><div class="ct-name">${r.name}</div><div class="ct-sub">${r.eta} to Hostel Block C · Room 214</div></div></div>
+      <div style="flex:1"><div class="ct-name">${r.name}</div><div class="ct-sub">${r.eta} to ${locLabel()}${S.loc.name === 'IMT Ghaziabad' ? ' · Room 214' : ''}</div></div></div>
       ${b.saved ? `<div class="saved-banner">${rupee(b.saved)} saved! With Student Rewards</div>` : ''}
       <div class="scroll cart-bg">
         ${budgetImpact(b, lines)}
@@ -528,7 +578,8 @@ SCREENS.cart = {
         <div class="blk"><h3>Delivery instructions</h3><div class="instr"><div>Avoid ringing bell</div><div>Leave at hostel gate</div><div>Directions to reach</div><div>Avoid calling</div></div></div>
         <div class="blk"><h3>Bill Details</h3>
           <div class="bill-row"><span>Item Total</span><span>${rupee(b.itemTotal)}</span></div>
-          <div class="bill-row"><span class="u">Delivery Fee | 1.8 kms</span><span>${b.delivery === 0 ? `<span class="strike">${rupee(b.deliveryBase)}</span> <b class="green">FREE</b>` : rupee(b.delivery)}</span></div>
+          ${b.distance ? `<div class="bill-row"><span>Distance charge · ${r.km} km</span><span>${rupee(b.distance)}</span></div>` : ''}
+          <div class="bill-row"><span class="u">Delivery Fee | ${r.km} kms</span><span>${b.delivery === 0 ? `<span class="strike">${rupee(b.deliveryBase)}</span> <b class="green">FREE</b>` : rupee(b.delivery)}</span></div>
           ${b.discount ? `<div class="bill-row"><span>Item Discount</span><span class="green">−${rupee(b.discount)}</span></div>` : ''}
           <div class="bill-row"><span class="u">Platform fee</span><span>${rupee(b.platform)}</span></div>
           <div class="bill-row"><span class="u">GST and Restaurant Charges</span><span>${rupee(b.gst)}</span></div>
@@ -559,7 +610,7 @@ function budgetImpact(b, lines) {
     if (big) {
       const alt = dishById(SWAPS[big.id]);
       const altLines = lines.map(l => l.id === big.id ? { ...alt, qty: l.qty } : l);
-      const altPay = alt.rest.id === big.rest.id ? bill(altLines).toPay : quote(alt);
+      const altPay = alt.rest.id === big.rest.id ? bill(altLines, alt.rest.km).toPay : quote(alt);
       swapHtml = `<div class="bi-swap"><img src="${IMG(alt.img)}" alt=""><div><div class="small bold">${alt.name}</div><div class="xs muted">${alt.rest.id === big.rest.id ? 'Same restaurant' : alt.rest.name} · ★ ${alt.rating} · pay ${rupee(altPay)}</div></div>
         <button onclick="swapItem('${big.id}','${alt.id}')">SWAP</button></div>`;
     }
@@ -598,7 +649,7 @@ function slideToPay(s) {
 }
 
 function placeOrder() {
-  const lines = cartLines(), b = bill(lines), r = restById(S.cart.rest);
+  const lines = cartLines(), r = restById(S.cart.rest), b = bill(lines, r.km);
   const before = todayLeft();
   S.orders.push({ day: TODAY, rest: r.name, item: lines.map(l => (l.qty > 1 ? l.qty + ' x ' : '') + l.name).join(', '), amt: b.toPay, img: lines[0].img });
   S.lastOrder = { rest: r, lines, bill: b, before };
@@ -637,7 +688,7 @@ SCREENS.track = {
     </div>`;
   },
   mount() {
-    const stages = ['Order confirmed · Restaurant is preparing your food', 'Food is ready · Ankit is at the restaurant', 'Picked up · On the way to Hostel Block C', 'Almost there · Ankit is near the hostel gate'];
+    const stages = ['Order confirmed · Restaurant is preparing your food', 'Food is ready · Ankit is at the restaurant', 'Picked up · On the way to ' + locLabel(), 'Almost there · Ankit is near the hostel gate'];
     let i = 0, eta = parseInt(S.lastOrder.rest.eta);
     const t = setInterval(() => {
       const st = document.getElementById('stage'); if (!st) return clearInterval(t);
@@ -940,8 +991,11 @@ function answer(text) {
   fits.sort((a, b) => score(b) - score(a));
   // Spread the picks: best dish of each craving group first, one per restaurant,
   // and shift the starting point every ask so repeat questions show new options.
-  const seen = {}, groups = [];
-  fits.forEach(x => { if (!seen[x.d.t]) { seen[x.d.t] = 1; groups.push(x); } });
+  const byTag = {}, groups = [];
+  fits.forEach(x => { (byTag[x.d.t] = byTag[x.d.t] || []).push(x); });
+  // within a craving group, later asks show the next-best outlet instead of the same dish
+  Object.values(byTag).forEach(arr => groups.push(arr[(S.askN || 0) % arr.length]));
+  groups.sort((a, b) => score(b) - score(a));
   const shift = groups.length ? ((S.askN || 0) * 3) % groups.length : 0;
   const ordered = groups.slice(shift).concat(groups.slice(0, shift)), usedRest = {};
   const picked = [];
@@ -993,14 +1047,14 @@ function groupBill() {
 function groupShare() { return Math.round(groupBill().toPay / 4); }
 function groupSheet() {
   const b = groupBill();
-  openSheet(`<h3>Group order · Hostel Block C</h3><div class="muted small">Everyone pays their own share by UPI</div>
+  openSheet(`<h3>Group order · ${locLabel()}</h3><div class="muted small">Everyone pays their own share by UPI</div>
     <div class="row gap12" style="margin:18px 0"><div class="avatars"><span style="background:#FF5200">R</span><span style="background:#2B6CE5">A</span><span style="background:#1BA672">S</span><span style="background:#8E44AD">K</span></div><div class="small semi">You, Aman, Sahil and Karan</div></div>
     <div class="blk" style="margin:0;border:1px solid var(--line)">
       <div class="bill-row"><span>4 x Mini Thali</span><span>${rupee(b.itemTotal)}</span></div>
       <div class="bill-row"><span>Group offer</span><span class="green">−${rupee(b.discount)}</span></div>
       <div class="bill-row"><span>Fees and taxes</span><span>${rupee(b.platform + b.gst)}</span></div>
       <div class="bill-row total"><span>Your share</span><span>${rupee(Math.round(b.toPay / 4))}</span></div></div>
-    <button class="cta" style="margin-top:18px" onclick="closeSheet();toast('Invite sent to Hostel Block C group')">Send invite on WhatsApp</button>`);
+    <button class="cta" style="margin-top:18px" onclick="closeSheet();toast('Invite sent to ${locLabel()} group')">Send invite on WhatsApp</button>`);
 }
 
 /* ============================================================
@@ -1059,4 +1113,5 @@ SCREENS.account = {
 };
 
 // ---------- boot ----------
+applyLocation(LOCATIONS[0]);
 render('fade');
