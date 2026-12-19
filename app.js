@@ -346,8 +346,8 @@ function foodHome() {
     ${searchRow()}
     ${budgetStrip()}
     <div class="small muted semi" style="padding:0 16px 10px">${RESTAURANTS.length} restaurants deliver to ${S.loc.name} · within ${FOOD_RADIUS_KM} km · nearest ${RESTAURANTS.length ? RESTAURANTS[0].km : 0} km</div>
-    <div class="banner" onclick="go('chat',{q:'Dinner under ₹120'})">
-      <div class="b-left"><div class="b-k">STUDENT REWARDS</div><div class="b-h">Meals under<br><em>₹120</em> near you</div><span class="b-cta">ORDER NOW</span></div>
+    <div class="banner" onclick="go('chat',{q:'Dinner under ₹${budgetCap()}'})">
+      <div class="b-left"><div class="b-k">STUDENT REWARDS</div><div class="b-h">Meals under<br><em>₹${budgetCap()}</em> near you</div><span class="b-cta">ORDER NOW</span></div>
       <img src="${IMG('thali')}" alt="">
     </div>
     <div class="seg"><button class="${S.homeSeg === 0 ? 'on' : ''}" onclick="S.homeSeg=0;rerender()">MIN Rs. 100 OFF</button><button class="${S.homeSeg === 1 ? 'on' : ''}" onclick="S.homeSeg=1;rerender()">FAST DELIVERY</button></div>
@@ -772,7 +772,7 @@ SCREENS.bbSetup = {
 // Make the slider work when re-rendered with the stepper. (Inline handlers call these.)
 function finishSetup() {
   Object.assign(S.budget, { setup: true, monthly: OB.monthly, payday: OB.payday, mess: OB.mess, meals: OB.meals.slice(), consent: OB.consent });
-  S.stack = []; S.tab = 'budget'; render('fade');
+  S.stack = []; S.tab = 'budget'; S.chat = []; S.askN = 0; render('fade');
   setTimeout(() => toast(`We found ${S.orders.length} orders this month. Your plan is ready.`), 400);
 }
 
@@ -895,7 +895,7 @@ function quickAsks() {
   const n = list.length, start = n ? (S.askN || 0) % n : 0;
   const rot = list.slice(start).concat(list.slice(0, start));
   const asks = rot.slice(0, 3).map(c => `${c.label} under ₹${cap}`);
-  if (cap < 150) asks.push(`Something filling under ₹${cap}`); else asks.push(`Treat myself under ₹${cap}`);
+  asks.push(`Plan my day under ₹${cap}`);
   asks.push('Order with roommates');
   return asks;
 }
@@ -945,6 +945,54 @@ function ask(text) {
   }, 900);
 }
 
+// ---- bigger budgets: combos from one restaurant, and a whole-day plan ----
+// One dish tops out near ₹420, so from about ₹250 up we also build combos (main + sides,
+// dessert or a drink) from a single restaurant, as many items as the budget allows.
+function comboOptions(cap) {
+  const maxSize = cap < 300 ? 2 : cap < 650 ? 3 : cap < 1200 ? 4 : 5, out = [];
+  RESTAURANTS.forEach(r => {
+    const items = r.menu.flatMap(c => c.items).filter(d => !S.vegOnly || d.veg).map(d => ({ ...d, rest: r }));
+    const isMain = d => !['side', 'dessert', 'cafe', 'snack'].includes(d.t), n = items.length;
+    for (let mask = 1; mask < (1 << n); mask++) {
+      const sel = []; for (let i = 0; i < n; i++) if (mask & (1 << i)) sel.push(items[i]);
+      if (sel.length < 2 || sel.length > maxSize || !sel.some(isMain)) continue;
+      const pay = bill(sel.map(d => ({ price: d.price, qty: 1 })), r.km).toPay;
+      if (pay > cap) continue;   // the score below already prefers combos close to the budget
+      const mains = sel.filter(isMain), dupes = mains.length - new Set(mains.map(d => d.t)).size;
+      const score = sel.reduce((a, d) => a + d.rating, 0) / sel.length * 30 - (cap - pay) * 0.6 - (cap < 650 ? dupes * 30 : 0);
+      out.push({ r, sel, pay, score });
+    }
+  });
+  return out.sort((a, b) => b.score - a.score);
+}
+function comboCard(c) {
+  const ids = c.sel.map(d => d.id).join(',');
+  return `<div class="pick"><img src="${IMG(c.sel[0].img)}" alt="" onclick="go('rest',{id:'${c.r.id}'})"><div style="flex:1;min-width:0">
+    <div class="pn">${c.sel.map(d => d.name.replace(/ \(.*\)/, '')).join(' + ')}</div>
+    <div class="pr">${c.r.name} · ★ ${c.r.rating} · ${c.r.eta}</div>
+    <div class="pp"><b>${rupee(c.pay)}</b><span class="xs muted">${c.sel.length} items, coupon and fees included</span></div>
+    <div class="pa">${budgetTag(c.pay)}<button class="add-btn" style="padding:6px 16px" onclick="'${ids}'.split(',').forEach(id=>addToCart(id,true));this.textContent='ADDED';this.classList.add('done');rerenderCartBarInChat()">ADD ALL</button></div></div></div>`;
+}
+// Splits the day's money over breakfast, lunch and dinner. What a meal leaves unspent rolls over.
+function dayPlan(cap) {
+  const slots = [['Breakfast', 0.2, ['south', 'cafe', 'snack', 'roll', 'dessert']], ['Lunch', 0.5, ['biryani', 'north', 'chinese', 'burger', 'roll', 'south', 'momo']],
+    ['Dinner', 1, ['biryani', 'north', 'chinese', 'burger', 'pizza', 'momo', 'roll', 'south']]];
+  const n = S.askN || 0, usedRest = {}, usedDish = {};
+  let remaining = cap, total = 0, html = `<div class="msg bot">Here is a day under <b>${rupee(cap)}</b>. Whatever a meal does not use rolls over to the next one.</div>`;
+  slots.forEach(([name, share, tags]) => {
+    const budget = Math.floor(remaining * share), sc = x => x.d.rating * 40 - Math.abs(budget - x.pay) * 0.45;
+    let c = ALL_DISHES.filter(d => tags.includes(d.t) && (!S.vegOnly || d.veg) && !usedDish[d.id]).map(d => ({ d, pay: quote(d) })).filter(x => x.pay <= budget).sort((a, b) => sc(b) - sc(a));
+    c = c.filter(x => !usedRest[x.d.rest.id]).concat(c.filter(x => usedRest[x.d.rest.id]));
+    const x = c.length ? c[n % Math.min(c.length, 4)] : null;
+    html += `<div class="xs semi" style="padding:10px 4px 2px">${name.toUpperCase()} · up to ${rupee(budget)}</div>`;
+    if (!x) { html += `<div class="msg bot">Nothing fits ${rupee(budget)}. Skip it or eat in the mess; the money rolls over.</div>`; return; }
+    usedRest[x.d.rest.id] = 1; usedDish[x.d.id] = 1; remaining -= x.pay; total += x.pay;
+    html += pickCard(x.d, x.pay);
+  });
+  S.askN = n + 1;
+  return html + `<div class="msg bot">Planned <b>${rupee(total)}</b> of ${rupee(cap)}.</div>`;
+}
+
 function answer(text) {
   const t = text.toLowerCase();
   const m = t.match(/(?:₹|rs\.?\s?|under\s|below\s)(\d{2,4})/);
@@ -960,6 +1008,7 @@ function answer(text) {
   if (/how much|left|budget|status/.test(t) && !max) {
     return `<div class="msg bot">You have <b>${rupee(Math.max(0, left))}</b> left today and <b>${rupee(monthLeft())}</b> for ${DAYS_LEFT} days. If you skip ordering today, tomorrow's budget goes up to ${rupee(tomorrowAllowance(0) + 0)}.</div>`;
   }
+  if (/plan|whole day|full day|all day/.test(t)) return dayPlan(max || Math.max(left, 99));
   if (/month end|save|broke|tight/.test(t)) {
     return `<div class="msg bot">Month-end mode switches you to meals under ₹100 and cheap Instamart stock-ups.</div><button class="pick" style="width:100%;text-align:left" onclick="go('monthEnd')"><img src="${IMG('maggi')}" alt=""><div><div class="pn">Open Month-end mode</div><div class="pr">Meals under ₹100 · Instamart · Group orders</div></div></button>`;
   }
@@ -987,6 +1036,9 @@ function answer(text) {
   const mealAsk = /dinner|lunch|meal|filling|hungry/.test(t) && !wantTag;
   if (mealAsk) fits = fits.filter(x => !['snack', 'dessert', 'cafe', 'side'].includes(x.d.t));
   fits = fits.filter(x => x.d.t !== 'side' || wantTag);
+  // From ₹150 up, prefer dishes that use at least 45% of the budget so ₹300 does not show a ₹70 snack.
+  if (cap >= 150) { const sub = fits.filter(x => x.pay >= cap * 0.45); if (sub.length >= 3) fits = sub; }
+  const askIdx = S.askN || 0;
   const tl = todayLeft(), score = x => x.d.rating * 40 - Math.abs(cap - x.pay) * 0.45 + (S.budget.setup && x.pay <= tl ? 100 : 0);
   fits.sort((a, b) => score(b) - score(a));
   // Spread the picks: best dish of each craving group first, one per restaurant,
@@ -1003,16 +1055,25 @@ function answer(text) {
   fits.forEach(x => { if (picked.length < 3 && !picked.includes(x)) picked.push(x); });
   S.askN = (S.askN || 0) + 1;
   fits = picked;
+  // From about ₹250 the first cards are combos built to use the budget.
+  let combos = [];
+  const nCombo = (wantTag || dw) ? 0 : cap >= 500 ? 3 : cap >= 350 ? 2 : cap >= 250 ? 1 : 0;
+  if (nCombo) {
+    const seenR = {}, all = comboOptions(cap).filter(c => !seenR[c.r.id] && (seenR[c.r.id] = 1));
+    for (let i = 0; i < Math.min(nCombo, all.length); i++) combos.push(all[(askIdx * nCombo + i) % all.length]);
+    fits = fits.slice(0, Math.max(0, 3 - combos.length));
+  }
 
   let html = '';
-  if (!fits.length) {
+  if (!fits.length && !combos.length) {
     const cheapest = pool.map(d => ({ d, pay: quote(d) })).sort((a, b) => a.pay - b.pay)[0];
     html = `<div class="msg bot">Nothing ${dw ? dw + ' ' : ''}under ${rupee(cap)} right now. The closest is ${cheapest ? `<b>${cheapest.d.name}</b> at ${rupee(cheapest.pay)}` : 'a bit higher'}.</div>`;
     if (cheapest) html += pickCard(cheapest.d, cheapest.pay);
     return html;
   }
-  html += `<div class="msg bot">${fits.length} option${fits.length > 1 ? 's' : ''} under ${rupee(cap)}${reason ? ', ' + reason : ''}. Prices include the ${COUPON.code} coupon and all fees.</div>`;
-  html += fits.map(x => pickCard(x.d, x.pay)).join('');
+  const nOpt = fits.length + combos.length;
+  html += `<div class="msg bot">${nOpt} option${nOpt > 1 ? 's' : ''} under ${rupee(cap)}${reason ? ', ' + reason : ''}${cap >= 900 && combos.length ? '. That is more than one person eats, so these are group-size orders' : ''}. Prices include the ${COUPON.code} coupon and all fees.</div>`;
+  html += combos.map(comboCard).join('') + fits.map(x => pickCard(x.d, x.pay)).join('');
   // cheaper swap suggestion when user named a dish that has a pricier variant
   if (dw) {
     const pricey = ALL_DISHES.find(d => SWAPS[d.id] && d.name.toLowerCase().includes(dw) && quote(d) > cap);
