@@ -76,17 +76,22 @@ function weekSpend() {
 
 // ---------- pricing ----------
 const COUPON = { code: 'CAMPUS20', title: '20% OFF upto ₹40', sub: 'Student Rewards · on orders above ₹99' };
+// Fees on every food order. Change these numbers to try other fee levels.
+const DELIVERY_FEE = 25;     // charged on every order
+const CONVENIENCE_FEE = 15;  // charged on every order
+const PLATFORM_FEE = 10;
 function bill(lines, km = 0) {
   const itemTotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
   const discount = itemTotal >= 99 ? Math.min(40, Math.round(itemTotal * 0.2)) : 0;
-  const deliveryBase = 25, delivery = itemTotal >= 99 ? 0 : deliveryBase;
-  const platform = 10;
+  const delivery = DELIVERY_FEE, convenience = CONVENIENCE_FEE, platform = PLATFORM_FEE;
   const gst = Math.round((itemTotal - discount) * 0.05);
   // Swiggy adds a distance charge for far outlets. Nothing under 4 km, then ₹8 per extra km.
   const distance = km > 4 ? Math.round((km - 4) * 8) : 0;
-  const toPay = itemTotal - discount + delivery + distance + platform + gst;
-  return { itemTotal, discount, delivery, deliveryBase, distance, platform, gst, toPay, saved: discount + (deliveryBase - delivery) };
+  const toPay = itemTotal - discount + delivery + convenience + distance + platform + gst;
+  return { itemTotal, discount, delivery, convenience, distance, platform, gst, toPay, saved: discount };
 }
+// What one dish costs with every fee but no coupon (shown struck through next to the coupon price).
+const fullQuote = dish => { const b = bill([{ price: dish.price, qty: 1 }], dish.rest && dish.rest.km); return b.toPay + b.discount + Math.round(b.discount * 0.05); };
 const quote = dish => bill([{ price: dish.price, qty: 1 }], dish.rest && dish.rest.km).toPay;
 
 // ---------- catalogue helpers ----------
@@ -498,7 +503,7 @@ SCREENS.rest = {
       </div>
       <div class="offers-row">
         <div class="offer-card"><div class="oi">%</div><div><div class="ot">${COUPON.title}</div><div class="os">USE ${COUPON.code} · ${COUPON.sub.split('·')[1]}</div></div></div>
-        <div class="offer-card"><div class="oi">${I.gift(18)}</div><div><div class="ot">Free delivery</div><div class="os">One Lite · on orders above ₹99</div></div></div>
+        <div class="offer-card"><div class="oi">${I.gift(18)}</div><div><div class="ot">No hidden fees</div><div class="os">Delivery and convenience fees shown upfront</div></div></div>
       </div>
       <div class="menu-label">— MENU —</div>
       <div class="menu-search">${I.search(18)} Search for dishes</div>
@@ -579,7 +584,8 @@ SCREENS.cart = {
         <div class="blk"><h3>Bill Details</h3>
           <div class="bill-row"><span>Item Total</span><span>${rupee(b.itemTotal)}</span></div>
           ${b.distance ? `<div class="bill-row"><span>Distance charge · ${r.km} km</span><span>${rupee(b.distance)}</span></div>` : ''}
-          <div class="bill-row"><span class="u">Delivery Fee | ${r.km} kms</span><span>${b.delivery === 0 ? `<span class="strike">${rupee(b.deliveryBase)}</span> <b class="green">FREE</b>` : rupee(b.delivery)}</span></div>
+          <div class="bill-row"><span class="u">Delivery Fee | ${r.km} kms</span><span>${rupee(b.delivery)}</span></div>
+          <div class="bill-row"><span class="u">Convenience fee</span><span>${rupee(b.convenience)}</span></div>
           ${b.discount ? `<div class="bill-row"><span>Item Discount</span><span class="green">−${rupee(b.discount)}</span></div>` : ''}
           <div class="bill-row"><span class="u">Platform fee</span><span>${rupee(b.platform)}</span></div>
           <div class="bill-row"><span class="u">GST and Restaurant Charges</span><span>${rupee(b.gst)}</span></div>
@@ -1098,8 +1104,8 @@ function pickCard(d, pay) {
   return `<div class="pick"><img src="${IMG(d.img)}" alt="" onclick="go('rest',{id:'${d.rest.id}'})"><div style="flex:1;min-width:0">
     <div class="row gap6"><span class="${d.veg ? 'veg' : 'nonveg'}"></span><div class="pn">${d.name}</div></div>
     <div class="pr">${d.rest.name} · ★ ${d.rating} · ${d.rest.eta}</div>
-    <div class="pp"><b>${rupee(pay)}</b>${pay < d.price + 10 + Math.round(d.price * .05) + 25 ? `<span class="strike xs">${rupee(d.price + 10 + Math.round(d.price * .05) + 25)}</span>` : ''}</div>
-    <div class="pc">${d.price >= 99 ? COUPON.code + ' applied · free delivery' : 'Free delivery on ₹99+'}</div>
+    <div class="pp"><b>${rupee(pay)}</b>${pay < fullQuote(d) ? `<span class="strike xs">${rupee(fullQuote(d))}</span>` : ''}</div>
+    <div class="pc">${d.price >= 99 ? COUPON.code + ' applied · fees included' : 'Delivery and convenience fees included'}</div>
     <div class="pa">${budgetTag(pay)}<button class="add-btn" style="padding:6px 16px" onclick="addToCart('${d.id}');this.textContent='ADDED';this.classList.add('done');rerenderCartBarInChat()">ADD</button></div></div></div>`;
 }
 function rerenderCartBarInChat() {
@@ -1109,11 +1115,11 @@ function rerenderCartBarInChat() {
 }
 const GROUP_DISH = 'd30';   // Bikanervala Mini Thali
 function groupBill() {
-  // Group offer: 25% off up to ₹200, free delivery, one platform fee shared by four.
+  // Group offer: 25% off up to ₹200. One delivery, convenience and platform fee, shared by four.
   const price = dishById(GROUP_DISH).price, itemTotal = price * 4;
   const discount = Math.min(200, Math.round(itemTotal * 0.25));
-  const platform = 10, gst = Math.round((itemTotal - discount) * 0.05);
-  return { itemTotal, discount, platform, gst, toPay: itemTotal - discount + platform + gst };
+  const delivery = DELIVERY_FEE, convenience = CONVENIENCE_FEE, platform = PLATFORM_FEE, gst = Math.round((itemTotal - discount) * 0.05);
+  return { itemTotal, discount, delivery, convenience, platform, gst, toPay: itemTotal - discount + delivery + convenience + platform + gst };
 }
 function groupShare() { return Math.round(groupBill().toPay / 4); }
 function groupSheet() {
@@ -1123,7 +1129,8 @@ function groupSheet() {
     <div class="blk" style="margin:0;border:1px solid var(--line)">
       <div class="bill-row"><span>4 x Mini Thali</span><span>${rupee(b.itemTotal)}</span></div>
       <div class="bill-row"><span>Group offer</span><span class="green">−${rupee(b.discount)}</span></div>
-      <div class="bill-row"><span>Fees and taxes</span><span>${rupee(b.platform + b.gst)}</span></div>
+      <div class="bill-row"><span>Delivery and convenience fees</span><span>${rupee(b.delivery + b.convenience)}</span></div>
+      <div class="bill-row"><span>Platform fee and taxes</span><span>${rupee(b.platform + b.gst)}</span></div>
       <div class="bill-row total"><span>Your share</span><span>${rupee(Math.round(b.toPay / 4))}</span></div></div>
     <button class="cta" style="margin-top:18px" onclick="closeSheet();toast('Invite sent to ${locLabel()} group')">Send invite on WhatsApp</button>`);
 }
@@ -1175,7 +1182,7 @@ SCREENS.account = {
       <div class="acc-head"><div class="row between"><div><div class="nm">Rahul</div><div class="muted small" style="margin-top:4px">+91 98xxx xxx21 · Student</div></div><span class="avatar" style="background:var(--orange);color:#fff;width:52px;height:52px;font-size:20px">R</span></div></div>
       <div class="sr-card"><div class="row between"><div><div class="xs bold" style="opacity:.9;letter-spacing:1px">STUDENT REWARDS</div><div style="font-size:20px;font-weight:800;margin-top:4px">Verified student</div></div>${I.shield(28)}</div>
         <div class="small" style="margin-top:10px;opacity:.95">${streakDays() * 20 + 140} points · Flat ₹200 off on large orders · One Lite at student price</div></div>
-      ${[['wallet', 'Budget Buddy', S.budget.setup ? rupee(S.budget.monthly) + ' a month' : 'Not set up', "S.budget.setup?tab('budget'):go('bbIntro')"], ['reorder', 'My orders', S.orders.length + ' this month', "tab('reorder')"], ['pin', 'Addresses', 'Hostel Block C', "toast('Addresses')"], ['tag', 'Coupons', COUPON.code + ' and 3 more', "toast('Coupons')"], ['gift', 'Swiggy One Lite', 'Free delivery above ₹99', "toast('Swiggy One Lite')"], ['settings', 'Settings', 'Notifications, privacy', "toast('Settings')"]]
+      ${[['wallet', 'Budget Buddy', S.budget.setup ? rupee(S.budget.monthly) + ' a month' : 'Not set up', "S.budget.setup?tab('budget'):go('bbIntro')"], ['reorder', 'My orders', S.orders.length + ' this month', "tab('reorder')"], ['pin', 'Addresses', 'Hostel Block C', "toast('Addresses')"], ['tag', 'Coupons', COUPON.code + ' and 3 more', "toast('Coupons')"], ['gift', 'Swiggy One Lite', 'Membership offers', "toast('Swiggy One Lite')"], ['settings', 'Settings', 'Notifications, privacy', "toast('Settings')"]]
         .map(([ic, t, s, fn]) => `<button class="acc-row" style="width:100%;text-align:left" onclick="${fn}"><span class="ai">${I[ic](18)}</span><div style="flex:1"><div class="at">${t}</div><div class="as">${s}</div></div>${I.right(18)}</button>`).join('')}
       <button class="logout" onclick="location.reload()">LOG OUT</button>
       <div class="xs muted" style="text-align:center;margin-top:10px">App version 4.92.1</div>
