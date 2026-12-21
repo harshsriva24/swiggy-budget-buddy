@@ -318,7 +318,7 @@ const TODAY = 20, MONTH_DAYS = 31, MONTH_NAME = 'December';
 const INSTAMART = [
   { id:'i1', name:'Maggi-style Masala Noodles', qty:'4 x 70 g', price:56, img:'maggi' },
   { id:'i2', name:'Classic Salted Potato Chips', qty:'90 g', price:30, img:'chips' },
-  { id:'i3', name:'Fruit Cake, ready to eat', qty:'6 slices', price:90, img:'cake' },
+  { id:'i3', name:'Chocolate Cake Slices', qty:'6 pcs, ready to eat', price:90, img:'cake' },
   { id:'i4', name:'Fresh Lime Soda Mix', qty:'750 ml', price:45, img:'lemonade' },
   { id:'i5', name:'Instant Cold Coffee', qty:'200 ml', price:40, img:'coffee' },
   { id:'i6', name:'Vanilla Ice Cream Cup', qty:'125 ml', price:35, img:'icecream' }
