@@ -7,7 +7,7 @@ Budget Buddy is a feature inside the Swiggy app. It helps students make their mo
 - **Monthly budget and a daily limit that adjusts.** Spend less today and tomorrow's limit goes up.
 - **"Meals under ₹X" chat.** Ask for "dinner under ₹120" and get dishes with the coupon and all fees already included.
 - **Budget check in the cart**, plus a one-tap swap to a cheaper option.
-- **Month-end mode.** Meals under ₹100, Instamart stock-ups and group orders with roommates.
+- **Month-end mode.** Meals under ₹150, Instamart stock-ups and group orders with roommates.
 - **Streaks and Student Rewards points** for staying on budget.
 - **Meal-time notification, menu filter for "fits my budget", and logging cash spends.**
 

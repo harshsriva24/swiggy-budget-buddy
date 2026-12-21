@@ -839,7 +839,7 @@ SCREENS.budget = {
       </div>
 
       ${monthEndAlert ? `<div class="mode-card" onclick="go('monthEnd')"><span style="width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center">${I.moon(20)}</span>
-        <div style="flex:1"><div class="t1">Month-end mode</div><div class="t2">Meals under ₹100, Instamart stock-ups and group orders</div></div>${I.right(18)}</div>` : ''}
+        <div style="flex:1"><div class="t1">Month-end mode</div><div class="t2">Meals under ₹150, Instamart stock-ups and group orders</div></div>${I.right(18)}</div>` : ''}
 
       <div class="section-title" style="margin-top:20px">This week</div>
       <div class="card" style="margin:0 16px;padding:14px">
@@ -1026,7 +1026,7 @@ function answer(text) {
   }
   if (/plan|whole day|full day|all day/.test(t)) return dayPlan(max || Math.max(left, 99));
   if (/month end|save|broke|tight/.test(t)) {
-    return `<div class="msg bot">Month-end mode switches you to meals under ₹100 and cheap Instamart stock-ups.</div><button class="pick" style="width:100%;text-align:left" onclick="go('monthEnd')"><img src="${IMG('maggi')}" alt=""><div><div class="pn">Open Month-end mode</div><div class="pr">Meals under ₹100 · Instamart · Group orders</div></div></button>`;
+    return `<div class="msg bot">Month-end mode switches you to meals under ₹150 and cheap Instamart stock-ups.</div><button class="pick" style="width:100%;text-align:left" onclick="go('monthEnd')"><img src="${IMG('maggi')}" alt=""><div><div class="pn">Open Month-end mode</div><div class="pr">Meals under ₹100 · Instamart · Group orders</div></div></button>`;
   }
 
   let pool = ALL_DISHES.filter(d => !S.vegOnly || d.veg);
@@ -1140,12 +1140,12 @@ function groupSheet() {
    ============================================================ */
 SCREENS.monthEnd = {
   html() {
-    const under = ALL_DISHES.filter(d => quote(d) <= 100 && !['side', 'cafe', 'dessert', 'snack'].includes(d.t)).sort((a, b) => quote(a) - quote(b));
+    const under = ALL_DISHES.filter(d => quote(d) <= 150 && !['side', 'cafe', 'dessert', 'snack'].includes(d.t)).sort((a, b) => quote(a) - quote(b));
     const kit = INSTAMART.slice(0, 3), kitTotal = kit.reduce((s, p) => s + p.price, 0);
     return `<div class="topbar shadow"><button class="back" onclick="back()">${I.back()}</button><h1>Month-end mode</h1></div>
     <div class="scroll">
       <div class="me-banner"><div class="t1">${rupee(monthLeft())} for ${DAYS_LEFT} days</div><div class="t2">That's ${rupee(monthLeft() / DAYS_LEFT)} a day. These picks keep you fed without going over.</div></div>
-      <div class="section-title">Meals under ₹100</div>
+      <div class="section-title">Meals under ₹150</div>
       <div class="hscroll">${under.slice(0, 8).map(d => `<button style="flex:none;width:140px;text-align:left" onclick="go('rest',{id:'${d.rest.id}'})">
         <div class="rimg" style="width:140px;height:120px"><img src="${IMG(d.img)}" alt=""><div class="offer">${rupee(quote(d))} <small>TO PAY</small></div></div>
         <div class="bold small" style="margin-top:8px">${d.name}</div><div class="xs muted">${d.rest.name}</div></button>`).join('')}</div>
